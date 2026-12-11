@@ -10,7 +10,6 @@ namespace rico\yii2images\controllers;
 
 use yii\web\Controller;
 use yii;
-use rico\yii2images\models\Image;
 use \rico\yii2images\ModuleTrait;
 
 class ImagesController extends Controller
@@ -32,31 +31,35 @@ class ImagesController extends Controller
      * All we need is love. No.
      * We need item (by id or another property) and alias (or images number)
      * @param $item
-     * @param $alias
+     * @param $dirtyAlias
      *
      */
-    public function actionImageByItemAndAlias($item='', $dirtyAlias)
+    public function actionImageByItemAndAlias($item, $dirtyAlias)
     {
-        $dotParts = explode('.', $dirtyAlias);
-        if(!isset($dotParts[1])){
-            throw new \yii\web\HttpException(404, 'Image must have extension');
+        $mimeTypes = [
+            'webp' => 'image/webp',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+        ];
+        $extension = strtolower(pathinfo($dirtyAlias, PATHINFO_EXTENSION));
+        if (!isset($mimeTypes[$extension])) {
+            throw new \yii\web\HttpException(404, 'Unsupported image format');
         }
-        $dirtyAlias = $dotParts[0];
 
-        $size = isset(explode('_', $dirtyAlias)[1]) ? explode('_', $dirtyAlias)[1] : false;
-        $alias = isset(explode('_', $dirtyAlias)[0]) ? explode('_', $dirtyAlias)[0] : false;
+        $parts = explode('_', pathinfo($dirtyAlias, PATHINFO_FILENAME), 2);
+        $alias = $parts[0];
+        $size = $parts[1] ?? false;
         $image = $this->getModule()->getImage($item, $alias);
 
-        if($image->getExtension() != $dotParts[1]){
-            throw new \yii\web\HttpException(404, 'Image not found (extenstion)');
-        }
-
-        if($image){
-            header('Content-Type: image/jpg');
-            echo $image->getContent($size);
-        }else{
+        if ($image === null) {
             throw new \yii\web\HttpException(404, 'There is no images');
         }
 
+        return Yii::$app->getResponse()->sendFile($image->getPathForFormat($size, $extension), null, [
+            'mimeType' => $mimeTypes[$extension],
+            'inline' => true,
+        ]);
     }
 }
