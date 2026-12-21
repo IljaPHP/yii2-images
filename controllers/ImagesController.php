@@ -48,10 +48,8 @@ class ImagesController extends Controller
             throw new \yii\web\HttpException(404, 'Unsupported image format');
         }
 
-        $parts = explode('_', pathinfo($dirtyAlias, PATHINFO_FILENAME), 2);
-        $alias = $parts[0];
-        $size = $parts[1] ?? false;
-        $image = $this->getModule()->getImage($item, $alias);
+        $stem = pathinfo($dirtyAlias, PATHINFO_FILENAME);
+        $image = $this->getModule()->resolveImage($item, $stem, $size);
 
         if ($image === null) {
             throw new \yii\web\HttpException(404, 'There is no images');
