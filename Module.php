@@ -26,12 +26,24 @@ class Module extends \yii\base\Module
 
     public function getImage($item, $dirtyAlias)
     {
-        //Get params
-        $params = $data = $this->parseImageAlias($dirtyAlias);
+        return $this->resolveImage($item, $dirtyAlias, $size);
+    }
 
-        $alias = $params['alias'];
-        $size = $params['size'];
+    /** Resolve the alias and the raw size together, without splitting twice. */
+    public function resolveImage($item, $dirtyAlias, &$size)
+    {
+        [$alias, $size] = $this->splitImageAlias($dirtyAlias);
+        $image = $this->findImageByAlias($item, $alias);
+        if (!$image && $size !== false) {
+            // A literal alias may itself end in a size. Existing thumbnail URLs win.
+            $size = false;
+            $image = $this->findImageByAlias($item, $dirtyAlias);
+        }
+        return $image ?: $this->getPlaceHolder();
+    }
 
+    private function findImageByAlias($item, $alias)
+    {
         $itemId = preg_replace('/[^0-9]+/', '', $item);
         $modelName = preg_replace('/[0-9]+/', '', $item);
 
@@ -56,10 +68,6 @@ class Module extends \yii\base\Module
                          ':alias' => $alias
                      ])*/
             ->one();
-        if(!$image){
-            return $this->getPlaceHolder();
-        }
-
         return $image;
     }
 
@@ -142,26 +150,18 @@ class Module extends \yii\base\Module
 
     public function parseImageAlias($parameterized)
     {
-        $params = explode('_', $parameterized);
-
-        if (count($params) == 1) {
-            $alias = $params[0];
-            $size = null;
-        } elseif (count($params) == 2) {
-            $alias = $params[0];
-            $size = $this->parseSize($params[1]);
-            if (!$size) {
-                $alias = null;
-            }
-        } else {
-            $alias = null;
-            $size = null;
-        }
-
-
-        return ['alias' => $alias, 'size' => $size];
+        [$alias, $size] = $this->splitImageAlias($parameterized);
+        return ['alias' => $alias, 'size' => $size === false ? null : $this->parseSize($size)];
     }
 
+    private function splitImageAlias($value)
+    {
+        // Match only the terminal dimensions accepted by Image::versionPath().
+        if (preg_match('/^(.+)_([1-9][0-9]*x(?:[1-9][0-9]*)?|x[1-9][0-9]*)$/D', $value, $parts)) {
+            return [$parts[1], $parts[2]];
+        }
+        return [$value, false];
+    }
 
     public function init()
     {
